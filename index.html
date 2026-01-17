@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+</head>
+<body>
+
+
+<div id="login" class="center">
+<div class="card">
+<h2>WatchTogether</h2>
+<input id="email" placeholder="Email" />
+<input id="room" placeholder="Room Code" />
+<button onclick="join()">Join Room</button>
+</div>
+</div>
+
+
+<div id="app">
+<h3>Room: <span id="roomLabel"></span></h3>
+<div class="controls">
+<button onclick="share()">Share Screen</button>
+<button onclick="sync('play')">Play</button>
+<button onclick="sync('pause')">Pause</button>
+</div>
+<div class="videos">
+<video id="local" autoplay muted></video>
+<video id="remote" autoplay></video>
+</div>
+<input id="msg" placeholder="Message" />
+<button onclick="send()">Send</button>
+<div id="messages" class="messages"></div>
+</div>
+
+
+<script>
+let ws, pc, roomCode;
+
+
+function join(){
+roomCode = room.value;
+roomLabel.textContent = roomCode;
+login.style.display='none';
+app.style.display='block';
+ws = new WebSocket('YOUR_BACKEND_URL');
+ws.onmessage = async e => {
+const d = JSON.parse(e.data);
+if(d.offer){await pc.setRemoteDescription(d.offer);const a=await pc.createAnswer();await pc.setLocalDescription(a);ws.send(JSON.stringify({answer:a,room:roomCode}))}
+if(d.answer) await pc.setRemoteDescription(d.answer);
+if(d.candidate) await pc.addIceCandidate(d.candidate);
+if(d.chat) add(d.chat);
+if(d.sync==='play') remote.play();
+if(d.sync==='pause') remote.pause();
+}
+}
+
+
+async function share(){
+pc = new RTCPeerConnection();
+pc.onicecandidate=e=>e.candidate&&ws.send(JSON.stringify({candidate:e.candidate,room:roomCode}));
+pc.ontrack=e=>remote.srcObject=e.streams[0];
+const s=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true});
+local.srcObject=s; s.getTracks().forEach(t=>pc.addTrack(t,s));
+const o=await pc.createOffer(); await pc.setLocalDescription(o);
+ws.send(JSON.stringify({offer:o,room:roomCode}));
+}
+
+
+function sync(a){ws.send(JSON.stringify({sync:a,room:roomCode}))}
+function send(){ws.send(JSON.stringify({chat:msg.value,room:roomCode}));add('Me: '+msg.value);msg.value=''}
+function add(t){const d=document.createElement('div');d.textContent=t;messages.appendChild(d)}
+</script>
+</body>
+</html>
